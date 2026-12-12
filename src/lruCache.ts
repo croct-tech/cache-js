@@ -1,66 +1,35 @@
-import type {CacheProvider} from './cacheProvider';
+import type {CacheLoader, CacheProvider} from './cacheProvider';
+import {LruMap} from './lruMap';
 
 /**
- * In-memory Least Recently Used (LRU) cache.
+ * The value type remains first for compatibility with LruCache<V>.
  */
-export class LruCache<T = any> implements CacheProvider<string, T> {
-    private cache = new Map<string, T>();
-
-    private readonly capacity: number;
+export class LruCache<V = any, K = string> implements CacheProvider<K, V> {
+    private readonly cache: LruMap<K, V>;
 
     private constructor(capacity: number) {
-        this.capacity = capacity;
+        this.cache = new LruMap(capacity);
     }
 
-    /**
-     * Initializes a new instance with the given capacity.
-     *
-     * @param {number} capacity The maximum number of entries in the cache. Must be a
-     *      positive safe integer.
-     */
-    public static ofCapacity(capacity: number): LruCache {
-        if (!Number.isSafeInteger(capacity) || capacity < 1) {
-            throw new Error('LRU capacity must be a positive safe integer.');
-        }
-
-        return new this(capacity);
+    public static ofCapacity<K = string, V = any>(capacity: number): LruCache<V, K> {
+        return new LruCache(capacity);
     }
 
-    public get(key: string, loader: (key: string) => Promise<T>): Promise<T> {
-        if (!this.cache.has(key)) {
-            return loader(key);
-        }
+    public get(key: K, loader: CacheLoader<K, V>): Promise<V> {
+        return this.cache.has(key)
+            ? Promise.resolve(this.cache.get(key)!)
+            : loader(key);
+    }
 
-        const value = this.cache.get(key)!;
-
-        // Reposition the key as the most recently used value
-        this.cache.delete(key);
+    public set(key: K, value: V): Promise<void> {
         this.cache.set(key, value);
-
-        return Promise.resolve(value);
-    }
-
-    public set(key: string, value: T): Promise<void> {
-        this.cache.set(key, value);
-
-        this.prune();
 
         return Promise.resolve();
     }
 
-    public delete(key: string): Promise<void> {
+    public delete(key: K): Promise<void> {
         this.cache.delete(key);
 
         return Promise.resolve();
-    }
-
-    private prune(): void {
-        while (this.cache.size > this.capacity) {
-            const leastRecentlyUsedKey = this.cache
-                .keys()
-                .next();
-
-            this.cache.delete(leastRecentlyUsedKey.value);
-        }
     }
 }

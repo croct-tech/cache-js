@@ -76,4 +76,19 @@ describe('A cache backed by an in-memory hash map', () => {
 
         await expect(cache.get('key', loader)).resolves.toBe('loaderValue');
     });
+
+    it('should refresh an overwritten object key without evicting it', async () => {
+        const cache = LruCache.ofCapacity<object, number>(2);
+        const first = {};
+        const second = {};
+        const loader = jest.fn().mockResolvedValue(0);
+
+        await cache.set(first, 1);
+        await cache.set(second, 2);
+        await cache.set(first, 3);
+        await cache.set({}, 4);
+
+        await expect(cache.get(first, loader)).resolves.toBe(3);
+        await expect(cache.get(second, loader)).resolves.toBe(0);
+    });
 });

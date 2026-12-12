@@ -33,6 +33,10 @@ type Configuration<K, V, IK, IV> = {
     valueOutputTransformer: Transformer<IV, V>,
 };
 
+function isPromise<T>(value: T | Promise<T>): value is Promise<T> {
+    return typeof (value as Promise<T> | null)?.then === 'function';
+}
+
 function identity<T>(value: T): T {
     return value;
 }
@@ -82,13 +86,19 @@ export class AdaptedCache<K, V, IK = K, IV = V> implements CacheProvider<K, V> {
     }
 
     public async get(key: K, loader: CacheLoader<K, V>): Promise<V> {
-        const transformedKey = await this.keyTransformer(key);
+        const inputKey = this.keyTransformer(key);
+        const transformedKey = isPromise(inputKey) ? await inputKey : inputKey;
 
         const retrieveAndTransform = async (): Promise<IV> => {
             const loaderValue = await loader(key);
-            const transformedValue = await this.valueInputTransformer(loaderValue);
+            const input = this.valueInputTransformer(loaderValue);
+            const transformedValue = isPromise(input) ? await input : input;
 
-            await this.valueOutputTransformer(transformedValue);
+            const output = this.valueOutputTransformer(transformedValue);
+
+            if (isPromise(output)) {
+                await output;
+            }
 
             return transformedValue;
         };
@@ -106,7 +116,9 @@ export class AdaptedCache<K, V, IK = K, IV = V> implements CacheProvider<K, V> {
         const value = await this.cache.get(transformedKey, transformedLoader);
 
         try {
-            return await this.valueOutputTransformer(value);
+            const output = this.valueOutputTransformer(value);
+
+            return isPromise(output) ? await output : output;
         } catch {
             await this.cache.delete(transformedKey);
         }
@@ -115,14 +127,17 @@ export class AdaptedCache<K, V, IK = K, IV = V> implements CacheProvider<K, V> {
     }
 
     public async set(key: K, value: V): Promise<void> {
-        return this.cache.set(
-            await this.keyTransformer(key),
-            await this.valueInputTransformer(value),
-        );
+        const inputKey = this.keyTransformer(key);
+        const transformedKey = isPromise(inputKey) ? await inputKey : inputKey;
+        const input = this.valueInputTransformer(value);
+
+        return this.cache.set(transformedKey, isPromise(input) ? await input : input);
     }
 
     public async delete(key: K): Promise<void> {
-        return this.cache.delete(await this.keyTransformer(key));
+        const inputKey = this.keyTransformer(key);
+
+        return this.cache.delete(isPromise(inputKey) ? await inputKey : inputKey);
     }
 
     public static createHashSerializer(algorithm?: HashAlgorithm): Transformer<any, string> {

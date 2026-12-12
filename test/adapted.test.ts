@@ -486,4 +486,32 @@ describe('A cache adapter that can transform keys and values', () => {
         expect(outputTransformer).toHaveBeenCalledWith('output');
         expect(result).toBe('outputTransformed');
     });
+
+    it('should call the provider in the same turn for synchronous transforms', async () => {
+        const cache = AdaptedCache.transformKeys(mockCache, (key: string) => key.toUpperCase());
+        const read = cache.get('key', jest.fn());
+        const write = cache.set('key', 'value');
+        const removal = cache.delete('key');
+
+        expect(mockCache.get).toHaveBeenCalledWith('KEY', expect.any(Function));
+        expect(mockCache.set).toHaveBeenCalledWith('KEY', 'value');
+        expect(mockCache.delete).toHaveBeenCalledWith('KEY');
+
+        await Promise.all([read, write, removal]);
+    });
+
+    it('should invalidate asynchronously rejected output and validate the replacement', async () => {
+        mockCache.get
+            .mockResolvedValueOnce('bad')
+            .mockImplementation((key, loader) => loader(key));
+
+        const output = jest.fn()
+            .mockRejectedValueOnce(new Error('invalid'))
+            .mockResolvedValue('good');
+        const cache = AdaptedCache.transformValues(mockCache, (value: string) => Promise.resolve(value), output);
+
+        await expect(cache.get('key', jest.fn().mockResolvedValue('good'))).resolves.toBe('good');
+        expect(mockCache.delete).toHaveBeenCalledWith('key');
+        expect(output).toHaveBeenCalledTimes(3);
+    });
 });

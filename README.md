@@ -130,7 +130,14 @@ This library ships with a few `CacheProvider` implementations, including:
 - [`InMemoryCache`](src/inMemory.ts): A simple in-memory cache implementation.
   Supports string keys and any data type for values.
 - [`LruCache`](src/lruCache.ts): An in-memory Least Recently Used (LRU) cache implementation.
-  Like the simple in-memory cache, supports string keys and any data type for values.
+  Use `LruCache.ofCapacity<K, V>(capacity)` for arbitrary keys. For compatibility, the class type is
+  `LruCache<V, K>` and `LruCache<V>` uses string keys.
+  Reads and overwrites both refresh recency.
+- [`ExpiringLruCache`](src/expiringLruCache.ts) takes a capacity and a TTL in seconds.
+  Each write resets the entry's expiration. Reads only refresh recency.
+- [`WeakMapCache`](src/weakMapCache.ts) caches loaded values by object identity without retaining the key.
+- [`TieredCache`](src/tieredCache.ts) reads from `local` first and fills it on a miss via `remote`.
+  Writes wait for the local tier and report background remote failures to `errorHandler`. Deletes await both tiers.
 
 ### Data and key manipulation
 
@@ -149,12 +156,18 @@ recovery. Available transformers:
 ### Auto-caching strategies
 
 - [`AutoSaveCache`](src/autoSave.ts): A cache wrapper that automatically caches the result of a loader function.
+- [`BackgroundAutoSaveCache`](src/backgroundAutoSaveCache.ts) returns loaded values before the save completes.
+  Pass an optional error handler as the second constructor argument to receive save failures.
 - [`HoldWhileRevalidateCache`](src/holdWhileRevalidate.ts): A cache wrapper that automatically caches the result of a 
 loader function for the expiration period that you configure. Once the cache expires, subsequent calls to the `get`
 method will wait until the result of the loader function is resolved.
 - [`StaleWhileRevalidateCache`](src/staleWhileRevalidate.ts): A cache wrapper that automatically caches the result 
 of a loader function for the expiration period that you configure. Once the cache expires, the next `get` call will 
 still return the cached value while the loader function is being resolved in the background.
+- [`NonBlockingStaleWhileRevalidateCache`](src/nonBlockingStaleWhileRevalidateCache.ts) also writes misses
+  in the background. Set `freshPeriod` in seconds and optionally set `localCapacity` for an in-process LRU.
+  During refresh, `remoteCacheProvider` can supply a peer's fresh entry with its original timestamp.
+  Both stale-while-revalidate providers run at most one background refresh per key per instance.
 - [`SharedInFlightCache`](src/sharedInFlight.ts): A cache that ensures there is no concurrent get requests for a key to the underlying cache.
 
 ### Behavior strategies
