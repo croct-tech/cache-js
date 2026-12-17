@@ -6,7 +6,7 @@ import type {CacheProvider} from './cacheProvider';
  * Getting a value from the cache will always return the result of the loader function.
  */
 export class NoopCache implements CacheProvider<any, any> {
-    public get(key: any, loader: (key: any) => any): Promise<any> {
+    public get<K, R>(key: K, loader: (key: K) => R): R {
         return loader(key);
     }
 

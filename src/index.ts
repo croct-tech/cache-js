@@ -11,3 +11,8 @@ export * from './errorResilient';
 export * from './sharedInFlight';
 export * from './noop';
 export * from './defaultWhileMiss';
+export * from './nonBlockingStaleWhileRevalidateCache';
+export * from './backgroundAutoSaveCache';
+export * from './tieredCache';
+export * from './weakMapCache';
+export * from './expiringLruCache';

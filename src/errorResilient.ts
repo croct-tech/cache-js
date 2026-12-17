@@ -1,6 +1,17 @@
 import type {Log, Logger} from '@croct/logging';
 import {extractErrorMessage, LogLevel} from '@croct/logging';
+import {isPromiseLike} from './result';
 import type {CacheLoader, CacheProvider} from './cacheProvider';
+
+function recover<T>(operation: () => T | Promise<T>, handle: (error: unknown) => T | Promise<T>): T | Promise<T> {
+    try {
+        const result = operation();
+
+        return isPromiseLike(result) ? Promise.resolve(result).catch(handle) : result;
+    } catch (error) {
+        return handle(error);
+    }
+}
 
 type CacheErrorLog = Log<{
     errorMessage: string,
@@ -36,42 +47,32 @@ export class ErrorResilientCache<K, V> implements CacheProvider<K, V> {
     public constructor(cache: CacheProvider<K, V>, logger: Logger<CacheErrorLog>) {
         this.cache = cache;
         this.logger = logger;
-
-        this.logProviderError = this.logProviderError.bind(this);
     }
 
-    public get(key: K, loader: CacheLoader<K, V>): Promise<V> {
-        return this.cache
-            .get(key, async loaderKey => {
-                try {
-                    return await loader(loaderKey);
-                } catch (error) {
-                    throw new LoaderError(error);
-                }
-            })
-            .catch(error => {
-                if (error instanceof LoaderError) {
-                    this.logLoaderError(error.internal);
+    public get(key: K, loader: CacheLoader<K, V>): V | Promise<V> {
+        const load = (loaderKey: K): V | Promise<V> => recover(() => loader(loaderKey), error => {
+            throw new LoaderError(error);
+        });
 
-                    throw error.internal;
-                }
+        return recover(() => this.cache.get(key, load), error => {
+            if (error instanceof LoaderError) {
+                this.logLoaderError(error.internal);
 
-                this.logProviderError(error);
+                throw error.internal;
+            }
 
-                return loader(key);
-            });
+            this.logProviderError(error);
+
+            return loader(key);
+        });
     }
 
-    public set(key: K, value: V): Promise<void> {
-        return this.cache
-            .set(key, value)
-            .catch(this.logProviderError);
+    public set(key: K, value: V): void | Promise<void> {
+        return recover(() => this.cache.set(key, value), error => this.logProviderError(error));
     }
 
-    public delete(key: K): Promise<void> {
-        return this.cache
-            .delete(key)
-            .catch(this.logProviderError);
+    public delete(key: K): void | Promise<void> {
+        return recover(() => this.cache.delete(key), error => this.logProviderError(error));
     }
 
     private logLoaderError(error: unknown): void {

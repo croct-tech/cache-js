@@ -77,14 +77,14 @@ export class HoldWhileRevalidateCache<K, V> implements CacheProvider<K, V> {
         return possiblyStaleEntry.value;
     }
 
-    public set(key: K, value: V): Promise<void> {
+    public set(key: K, value: V): void | Promise<void> {
         return this.cacheProvider.set(key, {
             value: value,
             timestamp: Instant.now(this.clock),
         });
     }
 
-    public delete(key: K): Promise<void> {
+    public delete(key: K): void | Promise<void> {
         return this.cacheProvider.delete(key);
     }
 }

@@ -53,6 +53,8 @@ export class StaleWhileRevalidateCache<K, V> implements CacheProvider<K, V> {
 
     private readonly freshPeriod: number | ((key: K, value: V) => number);
 
+    private readonly revalidating = new Set<K>();
+
     private readonly clock: Clock;
 
     private readonly errorHandler: (key: K, error: Error) => void;
@@ -84,22 +86,25 @@ export class StaleWhileRevalidateCache<K, V> implements CacheProvider<K, V> {
             ? this.freshPeriod(key, possiblyStaleEntry.value)
             : this.freshPeriod;
 
-        if (now.isAfter(possiblyStaleEntry.timestamp.plusSeconds(freshPeriod))) {
-            // If expired revalidate on the background and return cached value
-            retrieveAndSave().catch(error => this.errorHandler(key, error));
+        if (!this.revalidating.has(key) && now.isAfter(possiblyStaleEntry.timestamp.plusSeconds(freshPeriod))) {
+            this.revalidating.add(key);
+            retrieveAndSave().catch(error => this.errorHandler(key, error))
+                .finally(() => {
+                    this.revalidating.delete(key);
+                });
         }
 
         return possiblyStaleEntry.value;
     }
 
-    public set(key: K, value: V): Promise<void> {
+    public set(key: K, value: V): void | Promise<void> {
         return this.cacheProvider.set(key, {
             value: value,
             timestamp: Instant.now(this.clock),
         });
     }
 
-    public delete(key: K): Promise<void> {
+    public delete(key: K): void | Promise<void> {
         return this.cacheProvider.delete(key);
     }
 }

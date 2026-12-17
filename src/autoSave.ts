@@ -1,3 +1,4 @@
+import {mapResult} from './result';
 import type {CacheLoader, CacheProvider} from './cacheProvider';
 
 /**
@@ -10,21 +11,21 @@ export class AutoSaveCache<K, V> implements CacheProvider<K, V> {
         this.cacheProvider = cacheProvider;
     }
 
-    public get(key: K, loader: CacheLoader<K, V>): Promise<V> {
-        return this.cacheProvider.get(key, async () => {
-            const value = await loader(key);
-
-            await this.cacheProvider.set(key, value);
-
-            return value;
-        });
+    public get(key: K, loader: CacheLoader<K, V>): V | Promise<V> {
+        return this.cacheProvider.get(
+            key,
+            () => mapResult(
+                loader(key),
+                value => mapResult(this.cacheProvider.set(key, value), () => value),
+            ),
+        );
     }
 
-    public set(key: K, value: V): Promise<void> {
+    public set(key: K, value: V): void | Promise<void> {
         return this.cacheProvider.set(key, value);
     }
 
-    public delete(key: K): Promise<void> {
+    public delete(key: K): void | Promise<void> {
         return this.cacheProvider.delete(key);
     }
 }
