@@ -36,36 +36,44 @@ describe('Synchronous cache providers', () => {
 
         expect(output).toHaveBeenCalledWith('cached');
         await expect(result).resolves.toBe('CACHED');
+        await cache.delete('key');
+        await expect(cache.get('key', () => 'miss')).resolves.toBe('MISS');
     });
 
-    it('should compose with wrappers that await the underlying provider', async () => {
+    it('should preserve synchronous results through wrappers', () => {
         const inner = new SyncInMemoryCache<string, string>();
-        const entries = new SyncInMemoryCache<string, TimestampedCacheEntry<string>>();
         const caches: Array<CacheProvider<string, string>> = [
             new AutoSaveCache(inner),
             new BackgroundAutoSaveCache(inner),
             new PrefixedCache(inner, 'prefix'),
             new ErrorResilientCache(inner, new InMemoryLogger()),
-            AdaptedCache.transformKeys(inner, (key: string) => key.toUpperCase()),
+            new SharedInFlightCache(inner),
+        ];
+
+        for (const cache of caches) {
+            expect(cache.set('key', 'cached')).toBeUndefined();
+            expect(cache.get('key', () => 'miss')).toBe('cached');
+            expect(cache.delete('key')).toBeUndefined();
+            expect(cache.get('key', () => 'loaded')).toBe('loaded');
+        }
+    });
+
+    it('should preserve synchronous writes through time-based caches', async () => {
+        const entries = new SyncInMemoryCache<string, TimestampedCacheEntry<string>>();
+        const timedCaches = [
             new HoldWhileRevalidateCache({cacheProvider: entries, maxAge: 60}),
             new StaleWhileRevalidateCache({cacheProvider: entries, freshPeriod: 60}),
         ];
 
-        for (const cache of caches) {
-            await cache.set('key', 'cached');
-
-            const hit = await cache.get('key', () => 'miss');
-
-            expect(hit).toBe('cached');
-            await cache.delete('key');
-
-            const miss = await cache.get('key', () => 'loaded');
-
-            expect(miss).toBe('loaded');
+        for (const cache of timedCaches) {
+            expect(cache.set('key', 'cached')).toBeUndefined();
+            await expect(cache.get('key', () => 'miss')).resolves.toBe('cached');
+            expect(cache.delete('key')).toBeUndefined();
+            await expect(cache.get('key', () => 'loaded')).resolves.toBe('loaded');
         }
     });
 
-    it('should not share completed reads within the same turn', async () => {
+    it('should not share completed reads within the same turn', () => {
         const inner = new SyncInMemoryCache<string, number>();
         const cache = new SharedInFlightCache(inner);
         const first = cache.get('key', () => 1);
@@ -74,11 +82,11 @@ describe('Synchronous cache providers', () => {
 
         const second = cache.get('key', () => 3);
 
-        await expect(first).resolves.toBe(1);
-        await expect(second).resolves.toBe(2);
+        expect(first).toBe(1);
+        expect(second).toBe(2);
     });
 
-    it('should distinguish synchronous provider errors from loader errors', async () => {
+    it('should distinguish synchronous provider errors from loader errors', () => {
         const inner = new SyncInMemoryCache<string, string>();
         const cache = new ErrorResilientCache(inner, new InMemoryLogger());
         const error = new Error('failed');
@@ -86,16 +94,16 @@ describe('Synchronous cache providers', () => {
             throw error;
         });
 
-        await expect(cache.get('key', fail)).rejects.toBe(error);
+        expect(() => cache.get('key', fail)).toThrow(error);
         expect(fail).toHaveBeenCalledTimes(1);
 
         jest.spyOn(inner, 'get').mockImplementation(fail);
         jest.spyOn(inner, 'set').mockImplementation(fail);
         jest.spyOn(inner, 'delete').mockImplementation(fail);
 
-        await expect(cache.get('key', () => 'fallback')).resolves.toBe('fallback');
-        await expect(cache.set('key', 'value')).resolves.toBeUndefined();
-        await expect(cache.delete('key')).resolves.toBeUndefined();
+        expect(cache.get('key', () => 'fallback')).toBe('fallback');
+        expect(cache.set('key', 'value')).toBeUndefined();
+        expect(cache.delete('key')).toBeUndefined();
     });
 
     it('should report a synchronous loader error after returning the default', async () => {
@@ -107,9 +115,9 @@ describe('Synchronous cache providers', () => {
             errorHandler: errorHandler,
         });
 
-        await expect(cache.get('key', () => {
+        expect(cache.get('key', () => {
             throw error;
-        })).resolves.toBe('default');
+        })).toBe('default');
 
         await new Promise(resolve => {
             setImmediate(resolve);

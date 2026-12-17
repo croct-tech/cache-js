@@ -1,3 +1,4 @@
+import {mapResult} from './result';
 import {saveInBackground} from './saveInBackground';
 import type {CacheLoader, CacheProvider} from './cacheProvider';
 
@@ -17,13 +18,14 @@ export class BackgroundAutoSaveCache<K, V> implements CacheProvider<K, V> {
     }
 
     public get(key: K, loader: CacheLoader<K, V>): V | Promise<V> {
-        return this.cacheProvider.get(key, async loadKey => {
-            const value = await loader(loadKey);
+        return this.cacheProvider.get(
+            key,
+            loadKey => mapResult(loader(loadKey), value => {
+                void saveInBackground(this.cacheProvider, loadKey, value, this.errorHandler);
 
-            void saveInBackground(this.cacheProvider, loadKey, value, this.errorHandler);
-
-            return value;
-        });
+                return value;
+            }),
+        );
     }
 
     public set(key: K, value: V): void | Promise<void> {

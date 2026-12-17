@@ -30,8 +30,8 @@ export class InMemoryCache<V = any, K = string> implements CacheProvider<K, V> {
         this.cache = cache;
     }
 
-    public async get(key: K, loader: CacheLoader<K, V>): Promise<V> {
-        return this.cache.get(key, loader);
+    public get(key: K, loader: CacheLoader<K, V>): Promise<V> {
+        return Promise.resolve(this.cache.get(key, loader));
     }
 
     public set(key: K, value: V): Promise<void> {

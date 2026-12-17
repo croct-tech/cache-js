@@ -13,15 +13,15 @@ export class PrefixedCache<V> implements CacheProvider<string, V> {
         this.prefix = prefix;
     }
 
-    public async get(key: string, loader: CacheLoader<string, V>): Promise<V> {
+    public get(key: string, loader: CacheLoader<string, V>): V | Promise<V> {
         return this.inner.get(`${this.prefix}/${key}`, () => loader(key));
     }
 
-    public async set(key: string, value: V): Promise<void> {
+    public set(key: string, value: V): void | Promise<void> {
         return this.inner.set(`${this.prefix}/${key}`, value);
     }
 
-    public async delete(key: string): Promise<void> {
+    public delete(key: string): void | Promise<void> {
         return this.inner.delete(`${this.prefix}/${key}`);
     }
 }

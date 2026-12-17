@@ -26,7 +26,7 @@ export class SharedInFlightCache<T> implements CacheProvider<string, T> {
         this.inner = inner;
     }
 
-    public get(key: string, loader: CacheLoader<string, T>): Promise<T> {
+    public get(key: string, loader: CacheLoader<string, T>): T | Promise<T> {
         const pending = this.pending.get(key);
 
         if (pending !== undefined) {
@@ -36,7 +36,7 @@ export class SharedInFlightCache<T> implements CacheProvider<string, T> {
         const result = this.inner.get(key, loader);
 
         if (!isPromiseLike(result)) {
-            return Promise.resolve(result);
+            return result;
         }
 
         const promise = Promise.resolve(result).finally(() => this.pending.delete(key));
@@ -46,11 +46,11 @@ export class SharedInFlightCache<T> implements CacheProvider<string, T> {
         return promise;
     }
 
-    public async set(key: string, value: T): Promise<void> {
+    public set(key: string, value: T): void | Promise<void> {
         return this.inner.set(key, value);
     }
 
-    public async delete(key: string): Promise<void> {
+    public delete(key: string): void | Promise<void> {
         return this.inner.delete(key);
     }
 }

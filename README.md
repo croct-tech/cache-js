@@ -61,7 +61,9 @@ A provider or loader can return a value directly or a promise. Use `await` when 
 
 Use `SyncCacheProvider<K, V>` when the caller requires a synchronous loader, read, write and delete.
 The concrete synchronous providers also accept asynchronous loaders. A hit still returns a value
-directly, while a miss follows the loader's return type.
+directly, while a miss follows the loader's return type. Wrappers such as `AutoSaveCache`
+return synchronous results when every operation is synchronous. If the save returns a promise,
+`AutoSaveCache.get` waits for it before resolving.
 
 ### Get
 
