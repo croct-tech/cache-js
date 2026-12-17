@@ -1,4 +1,5 @@
-import type {CacheLoader, CacheProvider} from './cacheProvider';
+import {mapResult} from './result';
+import type {CacheLoader, SyncCacheProvider} from './cacheProvider';
 
 /**
  * An in-memory cache keyed by object identity via a WeakMap.
@@ -6,30 +7,30 @@ import type {CacheLoader, CacheProvider} from './cacheProvider';
  * Entries are automatically garbage-collected when the key object is no longer referenced
  * (for example, when evicted from an upstream LRU cache).
  */
-export class WeakMapCache<K extends object, V> implements CacheProvider<K, V> {
+export class WeakMapCache<K extends object, V> implements SyncCacheProvider<K, V> {
     private readonly cache = new WeakMap<K, V>();
 
-    public get(key: K, loader: CacheLoader<K, V>): Promise<V> {
+    public get(key: K, loader: (key: K) => V): V;
+    public get(key: K, loader: CacheLoader<K, V>): V | Promise<V>;
+    public get(key: K, loader: CacheLoader<K, V>): V | Promise<V> {
         if (this.cache.has(key)) {
-            return Promise.resolve(this.cache.get(key)!);
+            return this.cache.get(key)!;
         }
 
-        return loader(key).then(value => {
+        const result = loader(key);
+
+        return mapResult(result, value => {
             this.cache.set(key, value);
 
             return value;
         });
     }
 
-    public set(key: K, value: V): Promise<void> {
+    public set(key: K, value: V): void {
         this.cache.set(key, value);
-
-        return Promise.resolve();
     }
 
-    public delete(key: K): Promise<void> {
+    public delete(key: K): void {
         this.cache.delete(key);
-
-        return Promise.resolve();
     }
 }

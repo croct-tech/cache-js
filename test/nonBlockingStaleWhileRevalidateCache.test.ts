@@ -1,7 +1,7 @@
 import type {Clock} from '@croct/time';
 import {Instant, TimeZone} from '@croct/time';
 import {FixedClock} from '@croct/time/clock/fixedClock';
-import {InMemoryCache, NonBlockingStaleWhileRevalidateCache} from '../src';
+import {InMemoryCache, LruCache, NonBlockingStaleWhileRevalidateCache, TieredCache} from '../src';
 import type {TimestampedCacheEntry} from '../src';
 
 describe('A non-blocking stale-while-revalidate cache', () => {
@@ -10,8 +10,9 @@ describe('A non-blocking stale-while-revalidate cache', () => {
         const clock = FixedClock.of(Instant.ofEpochMilli(10_000), TimeZone.UTC);
 
         const cache = new NonBlockingStaleWhileRevalidateCache({
-            cacheProvider: backing,
-            localCapacity: 10,
+            cacheProvider: new TieredCache({
+                tiers: [LruCache.synchronous<string, TimestampedCacheEntry<string>>(10), backing],
+            }),
             freshPeriod: 60,
             clock: clock,
         });
@@ -19,7 +20,7 @@ describe('A non-blocking stale-while-revalidate cache', () => {
         const loader = jest.fn().mockResolvedValue('v1');
 
         await expect(cache.get('k', loader)).resolves.toBe('v1');
-        await expect(cache.get('k', loader)).resolves.toBe('v1');
+        expect(cache.get('k', loader)).toBe('v1');
 
         expect(loader).toHaveBeenCalledTimes(1);
     });
@@ -34,8 +35,9 @@ describe('A non-blocking stale-while-revalidate cache', () => {
 
         const backing = new InMemoryCache<TimestampedCacheEntry<string>>();
         const cache = new NonBlockingStaleWhileRevalidateCache({
-            cacheProvider: backing,
-            localCapacity: 10,
+            cacheProvider: new TieredCache({
+                tiers: [LruCache.synchronous<string, TimestampedCacheEntry<string>>(10), backing],
+            }),
             freshPeriod: 10,
             clock: clock,
         });
@@ -54,8 +56,8 @@ describe('A non-blocking stale-while-revalidate cache', () => {
 
         // Two concurrent stale requests should both return stale 'v1' immediately
         // and only trigger ONE background loader call.
-        await expect(cache.get('k', loader)).resolves.toBe('v1');
-        await expect(cache.get('k', loader)).resolves.toBe('v1');
+        expect(cache.get('k', loader)).toBe('v1');
+        expect(cache.get('k', loader)).toBe('v1');
         expect(loader).toHaveBeenCalledTimes(1);
 
         resolveReload('v2');
@@ -63,7 +65,7 @@ describe('A non-blocking stale-while-revalidate cache', () => {
             setImmediate(resolve);
         });
 
-        await expect(cache.get('k', loader)).resolves.toBe('v2');
+        expect(cache.get('k', loader)).toBe('v2');
     });
 
     it('should adopt fresh entries from remote cache during revalidation', async () => {
@@ -76,9 +78,10 @@ describe('A non-blocking stale-while-revalidate cache', () => {
 
         const remote = new InMemoryCache<TimestampedCacheEntry<string>>();
         const cache = new NonBlockingStaleWhileRevalidateCache({
-            cacheProvider: remote,
+            cacheProvider: new TieredCache({
+                tiers: [LruCache.synchronous<string, TimestampedCacheEntry<string>>(2), remote],
+            }),
             remoteCacheProvider: remote,
-            localCapacity: 2,
             freshPeriod: 10,
             clock: clock,
         });
@@ -91,28 +94,29 @@ describe('A non-blocking stale-while-revalidate cache', () => {
 
         const loader = jest.fn().mockResolvedValue('v3-origin');
 
-        await expect(cache.get('k', loader)).resolves.toBe('v1');
+        expect(cache.get('k', loader)).toBe('v1');
 
         await new Promise(resolve => {
             setImmediate(resolve);
         });
 
         expect(loader).not.toHaveBeenCalled();
-        await expect(cache.get('k', loader)).resolves.toBe('v2-from-peer');
+        expect(cache.get('k', loader)).toBe('v2-from-peer');
 
         nowMillis = 32_001;
-        await expect(cache.get('k', loader)).resolves.toBe('v2-from-peer');
+        expect(cache.get('k', loader)).toBe('v2-from-peer');
         await new Promise(resolve => {
             setImmediate(resolve);
         });
         expect(loader).toHaveBeenCalledTimes(1);
     });
 
-    it('should evict oldest entries when localCapacity is exceeded and support delete', async () => {
+    it('should evict oldest entries when the first tier is full and support delete', async () => {
         const backing = new InMemoryCache<TimestampedCacheEntry<string>>();
         const cache = new NonBlockingStaleWhileRevalidateCache({
-            cacheProvider: backing,
-            localCapacity: 2,
+            cacheProvider: new TieredCache({
+                tiers: [LruCache.synchronous<string, TimestampedCacheEntry<string>>(2), backing],
+            }),
             freshPeriod: 60,
         });
 
@@ -123,7 +127,7 @@ describe('A non-blocking stale-while-revalidate cache', () => {
 
         const get = jest.spyOn(backing, 'get');
 
-        await expect(cache.get('a', jest.fn())).resolves.toBe('1');
+        expect(cache.get('a', jest.fn())).toBe('1');
         expect(get).not.toHaveBeenCalled();
         await expect(cache.get('b', jest.fn())).resolves.toBe('2');
         expect(get).toHaveBeenCalledTimes(1);

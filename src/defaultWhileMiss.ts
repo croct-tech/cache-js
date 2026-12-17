@@ -22,21 +22,25 @@ export class DefaultWhileMissCache<K, V> implements CacheProvider<K, V> {
         this.errorHandler = config.errorHandler ?? ((): void => { /* noop */ });
     }
 
-    public get(key: K, loader: CacheLoader<K, V>): Promise<V> {
+    public async get(key: K, loader: CacheLoader<K, V>): Promise<V> {
         return this.provider.get(key, innerKey => {
             // Schedule loading in the next tick avoiding resolving
             // before the surrounding cache retrieval resolves
-            setImmediate(() => loader(innerKey).catch(error => this.errorHandler(key, error)));
+            setImmediate(() => {
+                Promise.resolve()
+                    .then(() => loader(innerKey))
+                    .catch(error => this.errorHandler(key, error));
+            });
 
             return Promise.resolve(this.defaultValue);
         });
     }
 
-    public set(key: K, value: V): Promise<void> {
+    public async set(key: K, value: V): Promise<void> {
         return this.provider.set(key, value);
     }
 
-    public delete(key: K): Promise<void> {
+    public async delete(key: K): Promise<void> {
         return this.provider.delete(key);
     }
 }

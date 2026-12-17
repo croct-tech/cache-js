@@ -1,3 +1,4 @@
+import {isPromiseLike} from './result';
 import type {CacheLoader, CacheProvider} from './cacheProvider';
 
 /**
@@ -32,20 +33,24 @@ export class SharedInFlightCache<T> implements CacheProvider<string, T> {
             return pending;
         }
 
-        const promise = this.inner
-            .get(key, loader)
-            .finally(() => this.pending.delete(key));
+        const result = this.inner.get(key, loader);
+
+        if (!isPromiseLike(result)) {
+            return Promise.resolve(result);
+        }
+
+        const promise = Promise.resolve(result).finally(() => this.pending.delete(key));
 
         this.pending.set(key, promise);
 
         return promise;
     }
 
-    public set(key: string, value: T): Promise<void> {
+    public async set(key: string, value: T): Promise<void> {
         return this.inner.set(key, value);
     }
 
-    public delete(key: string): Promise<void> {
+    public async delete(key: string): Promise<void> {
         return this.inner.delete(key);
     }
 }

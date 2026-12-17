@@ -2,40 +2,40 @@ import {ExpiringLruCache} from '../src';
 
 describe('An expiring in-memory LRU cache', () => {
     it('should reject invalid capacities', () => {
-        expect(() => new ExpiringLruCache(0, 10)).toThrow('LRU capacity must be a positive safe integer.');
-        expect(() => new ExpiringLruCache(-1, 10)).toThrow('LRU capacity must be a positive safe integer.');
+        expect(() => ExpiringLruCache.ofCapacity(0, 10)).toThrow('LRU capacity must be a positive safe integer.');
+        expect(() => ExpiringLruCache.ofCapacity(-1, 10)).toThrow('LRU capacity must be a positive safe integer.');
     });
 
-    it('should return cached entries before TTL and evict least recently used entries', async () => {
-        const cache = new ExpiringLruCache<string, string>(2, 60);
+    it('should return cached entries before TTL and evict least recently used entries', () => {
+        const cache = ExpiringLruCache.ofCapacity<string, string>(2, 60);
 
-        await cache.set('a', '1');
-        await cache.set('b', '2');
+        cache.set('a', '1');
+        cache.set('b', '2');
 
         // Access 'a' to make 'b' the least recently used entry
-        await expect(cache.get('a', () => Promise.resolve('miss'))).resolves.toBe('1');
+        expect(cache.get('a', () => 'miss')).toBe('1');
 
-        await cache.set('c', '3');
+        cache.set('c', '3');
 
-        await expect(cache.get('b', () => Promise.resolve('miss'))).resolves.toBe('miss');
-        await expect(cache.get('a', () => Promise.resolve('miss'))).resolves.toBe('1');
-        await expect(cache.get('c', () => Promise.resolve('miss'))).resolves.toBe('3');
+        expect(cache.get('b', () => 'miss')).toBe('miss');
+        expect(cache.get('a', () => 'miss')).toBe('1');
+        expect(cache.get('c', () => 'miss')).toBe('3');
     });
 
-    it('should expire entries past TTL and support delete', async () => {
+    it('should expire entries past TTL and support delete', () => {
         const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1_000);
-        const cache = new ExpiringLruCache<string, string>(5, 10);
+        const cache = ExpiringLruCache.ofCapacity<string, string>(5, 10);
 
-        await cache.set('k', 'v');
-        await expect(cache.get('k', () => Promise.resolve('miss'))).resolves.toBe('v');
+        cache.set('k', 'v');
+        expect(cache.get('k', () => 'miss')).toBe('v');
 
         nowSpy.mockReturnValue(12_000);
-        await expect(cache.get('k', () => Promise.resolve('miss'))).resolves.toBe('miss');
+        expect(cache.get('k', () => 'miss')).toBe('miss');
 
         nowSpy.mockRestore();
 
-        await cache.set('x', 'y');
-        await cache.delete('x');
-        await expect(cache.get('x', () => Promise.resolve('miss'))).resolves.toBe('miss');
+        cache.set('x', 'y');
+        cache.delete('x');
+        expect(cache.get('x', () => 'miss')).toBe('miss');
     });
 });

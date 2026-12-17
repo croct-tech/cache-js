@@ -7,14 +7,14 @@ describe('A WeakMap-backed object-identity cache', () => {
         const loader = jest.fn().mockResolvedValue('computed');
 
         await expect(cache.get(key, loader)).resolves.toBe('computed');
-        await expect(cache.get(key, loader)).resolves.toBe('computed');
+        expect(cache.get(key, loader)).toBe('computed');
         expect(loader).toHaveBeenCalledTimes(1);
-        await expect(cache.get({id: 1}, () => Promise.resolve('distinct'))).resolves.toBe('distinct');
+        expect(cache.get({id: 1}, () => 'distinct')).toBe('distinct');
 
-        await cache.set(key, 'updated');
-        await expect(cache.get(key, loader)).resolves.toBe('updated');
+        cache.set(key, 'updated');
+        expect(cache.get(key, loader)).toBe('updated');
 
-        await cache.delete(key);
+        cache.delete(key);
         await expect(cache.get(key, () => Promise.resolve('reloaded'))).resolves.toBe('reloaded');
     });
 });

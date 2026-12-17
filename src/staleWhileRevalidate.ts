@@ -97,14 +97,14 @@ export class StaleWhileRevalidateCache<K, V> implements CacheProvider<K, V> {
         return possiblyStaleEntry.value;
     }
 
-    public set(key: K, value: V): Promise<void> {
+    public async set(key: K, value: V): Promise<void> {
         return this.cacheProvider.set(key, {
             value: value,
             timestamp: Instant.now(this.clock),
         });
     }
 
-    public delete(key: K): Promise<void> {
+    public async delete(key: K): Promise<void> {
         return this.cacheProvider.delete(key);
     }
 }

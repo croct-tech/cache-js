@@ -36,42 +36,44 @@ export class ErrorResilientCache<K, V> implements CacheProvider<K, V> {
     public constructor(cache: CacheProvider<K, V>, logger: Logger<CacheErrorLog>) {
         this.cache = cache;
         this.logger = logger;
-
-        this.logProviderError = this.logProviderError.bind(this);
     }
 
-    public get(key: K, loader: CacheLoader<K, V>): Promise<V> {
-        return this.cache
-            .get(key, async loaderKey => {
+    public async get(key: K, loader: CacheLoader<K, V>): Promise<V> {
+        try {
+            return await this.cache.get(key, async loaderKey => {
                 try {
                     return await loader(loaderKey);
                 } catch (error) {
                     throw new LoaderError(error);
                 }
-            })
-            .catch(error => {
-                if (error instanceof LoaderError) {
-                    this.logLoaderError(error.internal);
-
-                    throw error.internal;
-                }
-
-                this.logProviderError(error);
-
-                return loader(key);
             });
+        } catch (error) {
+            if (error instanceof LoaderError) {
+                this.logLoaderError(error.internal);
+
+                throw error.internal;
+            }
+
+            this.logProviderError(error);
+
+            return loader(key);
+        }
     }
 
-    public set(key: K, value: V): Promise<void> {
-        return this.cache
-            .set(key, value)
-            .catch(this.logProviderError);
+    public async set(key: K, value: V): Promise<void> {
+        try {
+            await this.cache.set(key, value);
+        } catch (error) {
+            this.logProviderError(error);
+        }
     }
 
-    public delete(key: K): Promise<void> {
-        return this.cache
-            .delete(key)
-            .catch(this.logProviderError);
+    public async delete(key: K): Promise<void> {
+        try {
+            await this.cache.delete(key);
+        } catch (error) {
+            this.logProviderError(error);
+        }
     }
 
     private logLoaderError(error: unknown): void {

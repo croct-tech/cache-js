@@ -16,7 +16,7 @@ export class BackgroundAutoSaveCache<K, V> implements CacheProvider<K, V> {
         this.errorHandler = errorHandler;
     }
 
-    public get(key: K, loader: CacheLoader<K, V>): Promise<V> {
+    public get(key: K, loader: CacheLoader<K, V>): V | Promise<V> {
         return this.cacheProvider.get(key, async loadKey => {
             const value = await loader(loadKey);
 
@@ -26,11 +26,11 @@ export class BackgroundAutoSaveCache<K, V> implements CacheProvider<K, V> {
         });
     }
 
-    public set(key: K, value: V): Promise<void> {
+    public set(key: K, value: V): void | Promise<void> {
         return this.cacheProvider.set(key, value);
     }
 
-    public delete(key: K): Promise<void> {
+    public delete(key: K): void | Promise<void> {
         return this.cacheProvider.delete(key);
     }
 }

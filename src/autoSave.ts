@@ -10,7 +10,7 @@ export class AutoSaveCache<K, V> implements CacheProvider<K, V> {
         this.cacheProvider = cacheProvider;
     }
 
-    public get(key: K, loader: CacheLoader<K, V>): Promise<V> {
+    public async get(key: K, loader: CacheLoader<K, V>): Promise<V> {
         return this.cacheProvider.get(key, async () => {
             const value = await loader(key);
 
@@ -20,11 +20,11 @@ export class AutoSaveCache<K, V> implements CacheProvider<K, V> {
         });
     }
 
-    public set(key: K, value: V): Promise<void> {
+    public async set(key: K, value: V): Promise<void> {
         return this.cacheProvider.set(key, value);
     }
 
-    public delete(key: K): Promise<void> {
+    public async delete(key: K): Promise<void> {
         return this.cacheProvider.delete(key);
     }
 }
