@@ -1,66 +1,17 @@
-import type {CacheProvider} from './cacheProvider';
+import {InMemoryCache, SyncInMemoryCache} from './inMemory';
+import {LruMap} from './lruMap';
 
-/**
- * In-memory Least Recently Used (LRU) cache.
- */
-export class LruCache<T = any> implements CacheProvider<string, T> {
-    private cache = new Map<string, T>();
-
-    private readonly capacity: number;
-
-    private constructor(capacity: number) {
-        this.capacity = capacity;
+/** The value type remains first for compatibility with LruCache<V>. */
+export class LruCache<V = any, K = string> extends InMemoryCache<V, K> {
+    private constructor(cache: SyncInMemoryCache<K, V>) {
+        super(cache);
     }
 
-    /**
-     * Initializes a new instance with the given capacity.
-     *
-     * @param {number} capacity The maximum number of entries in the cache. Must be a
-     *      positive safe integer.
-     */
-    public static ofCapacity(capacity: number): LruCache {
-        if (!Number.isSafeInteger(capacity) || capacity < 1) {
-            throw new Error('LRU capacity must be a positive safe integer.');
-        }
-
-        return new this(capacity);
+    public static ofCapacity<K = string, V = any>(capacity: number): LruCache<V, K> {
+        return new LruCache(LruCache.synchronous<K, V>(capacity));
     }
 
-    public get(key: string, loader: (key: string) => Promise<T>): Promise<T> {
-        if (!this.cache.has(key)) {
-            return loader(key);
-        }
-
-        const value = this.cache.get(key)!;
-
-        // Reposition the key as the most recently used value
-        this.cache.delete(key);
-        this.cache.set(key, value);
-
-        return Promise.resolve(value);
-    }
-
-    public set(key: string, value: T): Promise<void> {
-        this.cache.set(key, value);
-
-        this.prune();
-
-        return Promise.resolve();
-    }
-
-    public delete(key: string): Promise<void> {
-        this.cache.delete(key);
-
-        return Promise.resolve();
-    }
-
-    private prune(): void {
-        while (this.cache.size > this.capacity) {
-            const leastRecentlyUsedKey = this.cache
-                .keys()
-                .next();
-
-            this.cache.delete(leastRecentlyUsedKey.value);
-        }
+    public static synchronous<K = string, V = any>(capacity: number): SyncInMemoryCache<K, V> {
+        return new SyncInMemoryCache(LruMap.ofCapacity<K, V>(capacity));
     }
 }

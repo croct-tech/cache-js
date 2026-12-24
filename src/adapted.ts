@@ -1,6 +1,7 @@
 import type {JsonCompatible, JsonValue} from '@croct/json';
 import type {HasherOptions} from 'node-object-hash';
 import {hasher} from 'node-object-hash';
+import {isPromiseLike} from './result';
 import type {CacheLoader, CacheProvider} from './cacheProvider';
 
 export type Transformer<D, S> = (value: D) => Promise<S> | S;
@@ -82,13 +83,20 @@ export class AdaptedCache<K, V, IK = K, IV = V> implements CacheProvider<K, V> {
     }
 
     public async get(key: K, loader: CacheLoader<K, V>): Promise<V> {
-        const transformedKey = await this.keyTransformer(key);
+        const inputKey = this.keyTransformer(key);
+        const transformedKey = isPromiseLike(inputKey) ? await inputKey : inputKey;
 
         const retrieveAndTransform = async (): Promise<IV> => {
-            const loaderValue = await loader(key);
-            const transformedValue = await this.valueInputTransformer(loaderValue);
+            const loaded = loader(key);
+            const loaderValue = isPromiseLike(loaded) ? await loaded : loaded;
+            const input = this.valueInputTransformer(loaderValue);
+            const transformedValue = isPromiseLike(input) ? await input : input;
 
-            await this.valueOutputTransformer(transformedValue);
+            const output = this.valueOutputTransformer(transformedValue);
+
+            if (isPromiseLike(output)) {
+                await output;
+            }
 
             return transformedValue;
         };
@@ -103,10 +111,13 @@ export class AdaptedCache<K, V, IK = K, IV = V> implements CacheProvider<K, V> {
             return loadedValue;
         };
 
-        const value = await this.cache.get(transformedKey, transformedLoader);
+        const result = this.cache.get(transformedKey, transformedLoader);
+        const value = isPromiseLike(result) ? await result : result;
 
         try {
-            return await this.valueOutputTransformer(value);
+            const output = this.valueOutputTransformer(value);
+
+            return isPromiseLike(output) ? await output : output;
         } catch {
             await this.cache.delete(transformedKey);
         }
@@ -115,14 +126,17 @@ export class AdaptedCache<K, V, IK = K, IV = V> implements CacheProvider<K, V> {
     }
 
     public async set(key: K, value: V): Promise<void> {
-        return this.cache.set(
-            await this.keyTransformer(key),
-            await this.valueInputTransformer(value),
-        );
+        const inputKey = this.keyTransformer(key);
+        const transformedKey = isPromiseLike(inputKey) ? await inputKey : inputKey;
+        const input = this.valueInputTransformer(value);
+
+        return this.cache.set(transformedKey, isPromiseLike(input) ? await input : input);
     }
 
     public async delete(key: K): Promise<void> {
-        return this.cache.delete(await this.keyTransformer(key));
+        const inputKey = this.keyTransformer(key);
+
+        return this.cache.delete(isPromiseLike(inputKey) ? await inputKey : inputKey);
     }
 
     public static createHashSerializer(algorithm?: HashAlgorithm): Transformer<any, string> {

@@ -1,31 +1,18 @@
-export type CacheLoader<K, V> = (key: K) => Promise<V>;
+export type CacheLoader<K, V> = (key: K) => V | Promise<V>;
 
 export interface CacheProvider<K, V> {
-    /**
-     * Gets the cached value for the given key.
-     *
-     * If there is no cached value, a fresh value is retrieved from the given `loader` function.
-     *
-     * @param {K} key The key associated with the value to retrieve from the cache.
-     * @param {CacheLoader<K, V>} loader A function to load a fresh value.
-     * @returns {Promise<V>} A promise that resolves to the latest cached value.
-     */
-    get(key: K, loader: CacheLoader<K, V>): Promise<V>;
+    /** Returns the cached value or calls the loader on a miss. */
+    get(key: K, loader: CacheLoader<K, V>): V | Promise<V>;
 
-    /**
-     * Removes the value for the given key from the cache.
-     *
-     * @param {K} key The key associated with the value to remove from the cache.
-     * @returns {Promise<void>}
-     */
-    delete(key: K): Promise<void>;
+    delete(key: K): void | Promise<void>;
 
-    /**
-     * Sets the value for the given key.
-     *
-     * @param {K} key The key associated with the value to remove from the cache.
-     * @param {V} value
-     * @returns {Promise<void>}
-     */
-    set(key: K, value: V): Promise<void>;
+    set(key: K, value: V): void | Promise<void>;
+}
+
+/** Operations are synchronous unless a miss invokes an asynchronous loader. */
+export interface SyncCacheProvider<K, V> extends CacheProvider<K, V> {
+    get(key: K, loader: (key: K) => V): V;
+    get(key: K, loader: CacheLoader<K, V>): V | Promise<V>;
+    delete(key: K): void;
+    set(key: K, value: V): void;
 }

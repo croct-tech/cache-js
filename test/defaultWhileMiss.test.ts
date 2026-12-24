@@ -14,7 +14,7 @@ describe('A cache provider that returns a default value while loading in the bac
             defaultValue: 'defaultValue',
         });
 
-        await expect(cache.get('key', loader)).resolves.toBe('defaultValue');
+        expect(cache.get('key', loader)).toBe('defaultValue');
 
         expect(provider.get).toHaveBeenCalledWith('key', expect.any(Function));
 
@@ -40,7 +40,7 @@ describe('A cache provider that returns a default value while loading in the bac
             errorHandler: errorHandler,
         });
 
-        await expect(cache.get('key', loader)).resolves.toBe('defaultValue');
+        expect(cache.get('key', loader)).toBe('defaultValue');
 
         expect(provider.get).toHaveBeenCalledWith('key', expect.any(Function));
 
