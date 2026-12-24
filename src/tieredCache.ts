@@ -14,7 +14,7 @@ export class TieredCache<K, V> implements CacheProvider<K, V> {
     private readonly errorHandler: (error: unknown) => void;
 
     public constructor(config: TieredCacheConfiguration<K, V>) {
-        this.tiers = config.tiers;
+        this.tiers = [...config.tiers];
         this.errorHandler = config.errorHandler ?? (() => { /* noop */ });
     }
 
@@ -29,27 +29,46 @@ export class TieredCache<K, V> implements CacheProvider<K, V> {
             return loader(key);
         }
 
-        if (index === this.tiers.length - 1) {
-            return tier.get(key, loader);
+        let missed = false;
+        const result = tier.get(key, loadKey => {
+            missed = true;
+
+            return this.read(index + 1, loadKey, loader);
+        });
+
+        if (index === 0 || missed) {
+            return result;
         }
 
-        return tier.get(key, loadKey => {
-            const result = this.read(index + 1, loadKey, loader);
+        return mapResult(result, value => {
+            // An asynchronous provider may invoke its loader after get returns.
+            if (!missed) {
+                this.promote(key, value, tier);
+            }
 
-            return mapResult(result, value => mapResult(tier.set(loadKey, value), () => value));
+            return value;
         });
     }
 
-    public async set(key: K, value: V): Promise<void> {
-        const [first, ...others] = this.tiers;
+    /** @internal */
+    public promote(key: K, value: V, source: CacheProvider<K, V>): void {
+        for (const tier of this.tiers) {
+            if (tier === source) {
+                break;
+            }
 
-        if (first !== undefined) {
-            await first.set(key, value);
-        }
-
-        for (const tier of others) {
             void saveInBackground(tier, key, value, this.errorHandler);
         }
+    }
+
+    public set(key: K, value: V): void | Promise<void> {
+        const [first, ...others] = this.tiers;
+
+        return mapResult(first?.set(key, value), () => {
+            for (const tier of others) {
+                void saveInBackground(tier, key, value, this.errorHandler);
+            }
+        });
     }
 
     public async delete(key: K): Promise<void> {

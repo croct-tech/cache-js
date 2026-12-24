@@ -9,7 +9,11 @@ describe('A WeakMap-backed object-identity cache', () => {
         await expect(cache.get(key, loader)).resolves.toBe('computed');
         expect(cache.get(key, loader)).toBe('computed');
         expect(loader).toHaveBeenCalledTimes(1);
-        expect(cache.get({id: 1}, () => 'distinct')).toBe('distinct');
+
+        const other = {id: 1};
+
+        expect(cache.get(other, () => 'distinct')).toBe('distinct');
+        expect(cache.get(other, () => 'miss')).toBe('distinct');
 
         cache.set(key, 'updated');
         expect(cache.get(key, loader)).toBe('updated');

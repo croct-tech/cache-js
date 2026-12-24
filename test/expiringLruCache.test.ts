@@ -1,3 +1,5 @@
+import {Instant, TimeZone} from '@croct/time';
+import {FixedClock} from '@croct/time/clock/fixedClock';
 import {ExpiringLruCache} from '../src';
 
 describe('An expiring in-memory LRU cache', () => {
@@ -22,17 +24,28 @@ describe('An expiring in-memory LRU cache', () => {
         expect(cache.get('c', () => 'miss')).toBe('3');
     });
 
-    it('should expire entries past TTL and support delete', () => {
-        const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1_000);
-        const cache = ExpiringLruCache.ofCapacity<string, string>(5, 10);
+    it.each([0, -1, Infinity, NaN])('should reject a TTL of %p', ttl => {
+        expect(() => ExpiringLruCache.ofCapacity(1, ttl)).toThrow('LRU TTL must be a positive finite number.');
+    });
 
-        cache.set('k', 'v');
-        expect(cache.get('k', () => 'miss')).toBe('v');
+    it('should reset expiration on writes and leave it unchanged on reads', () => {
+        const clock = FixedClock.of(Instant.ofEpochMilli(0), TimeZone.UTC);
+        const now = jest.spyOn(clock, 'getInstant');
+        const cache = ExpiringLruCache.ofCapacity<string, string>(2, 10, clock);
 
-        nowSpy.mockReturnValue(12_000);
-        expect(cache.get('k', () => 'miss')).toBe('miss');
+        cache.set('read', 'first');
+        cache.set('written', 'first');
 
-        nowSpy.mockRestore();
+        now.mockReturnValue(Instant.ofEpochMilli(9_999));
+        expect(cache.get('read', () => 'miss')).toBe('first');
+        cache.set('written', 'second');
+
+        now.mockReturnValue(Instant.ofEpochMilli(10_000));
+        expect(cache.get('read', () => 'miss')).toBe('miss');
+        expect(cache.get('written', () => 'miss')).toBe('second');
+
+        now.mockReturnValue(Instant.ofEpochMilli(19_999));
+        expect(cache.get('written', () => 'miss')).toBe('miss');
 
         cache.set('x', 'y');
         cache.delete('x');

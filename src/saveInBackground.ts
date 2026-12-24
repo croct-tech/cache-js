@@ -1,6 +1,7 @@
 import type {CacheProvider} from './cacheProvider';
 
 // Providers can throw synchronously before returning a promise.
+/** @internal */
 export async function saveInBackground<K, V>(
     cache: CacheProvider<K, V>,
     key: K,

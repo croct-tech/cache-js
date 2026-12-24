@@ -124,4 +124,13 @@ describe('Synchronous cache providers', () => {
         });
         expect(errorHandler).toHaveBeenCalledWith('key', error);
     });
+
+    it('should accept async loaders through the synchronous interface', async () => {
+        const cache: SyncCacheProvider<string, number> = new SyncInMemoryCache();
+        const loader = (): Promise<number> => Promise.resolve(1);
+
+        await expect(cache.get('key', loader)).resolves.toBe(1);
+        cache.set('key', 2);
+        expect(cache.get('key', loader)).toBe(2);
+    });
 });

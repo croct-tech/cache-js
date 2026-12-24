@@ -239,13 +239,23 @@ describe('A cache provider that uses stale values while revalidating the cache',
         expect(mockCache.delete).toHaveBeenCalledWith('key');
     });
 
-    it('should share a pending background refresh across stale reads', async () => {
+    it.each(['resolve', 'reject'])('should allow another refresh after %s', async outcome => {
         mockCache.get.mockResolvedValue({value: 'old', timestamp: Instant.ofEpochMilli(0)});
 
         const cache = new StaleWhileRevalidateCache({cacheProvider: mockCache, freshPeriod: 10});
-        const loader = jest.fn().mockReturnValue(new Promise(() => { /* pending */ }));
+        const loader = jest.fn().mockResolvedValue('fresh');
+
+        if (outcome === 'reject') {
+            loader.mockRejectedValueOnce(new Error('failed'));
+        }
 
         await expect(Promise.all([cache.get('k', loader), cache.get('k', loader)])).resolves.toEqual(['old', 'old']);
         expect(loader).toHaveBeenCalledTimes(1);
+
+        await new Promise(resolve => {
+            setImmediate(resolve);
+        });
+        await expect(cache.get('k', loader)).resolves.toBe('old');
+        expect(loader).toHaveBeenCalledTimes(2);
     });
 });

@@ -124,4 +124,13 @@ describe('A cache that shares in-flight requests', () => {
 
         expect(inner.delete).toHaveBeenCalledWith('some-key');
     });
+
+    it('should release an object key after a rejected load', async () => {
+        const cache = new SharedInFlightCache<string, object>(new NoopCache());
+        const key = {};
+        const error = new Error('failed');
+
+        await expect(cache.get(key, () => Promise.reject(error))).rejects.toBe(error);
+        expect(cache.get(key, () => 'retry')).toBe('retry');
+    });
 });

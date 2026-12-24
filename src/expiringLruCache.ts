@@ -1,3 +1,5 @@
+import type {Clock} from '@croct/time';
+import {DefaultClockProvider} from '@croct/time/defaultClockProvider';
 import {epochMillis} from './epochMillis';
 import type {CacheLoader, SyncCacheProvider} from './cacheProvider';
 import {LruMap} from './lruMap';
@@ -15,13 +17,24 @@ export class ExpiringLruCache<K, V> implements SyncCacheProvider<K, V> {
 
     private readonly ttlMillis: number;
 
-    private constructor(cache: LruMap<K, ExpiringEntry<V>>, ttlSeconds: number) {
+    private readonly clock: Clock;
+
+    private constructor(cache: LruMap<K, ExpiringEntry<V>>, ttlSeconds: number, clock: Clock) {
+        this.clock = clock;
         this.cache = cache;
         this.ttlMillis = ttlSeconds * 1000;
     }
 
-    public static ofCapacity<K, V>(capacity: number, ttlSeconds: number): ExpiringLruCache<K, V> {
-        return new ExpiringLruCache(LruMap.ofCapacity<K, ExpiringEntry<V>>(capacity), ttlSeconds);
+    public static ofCapacity<K, V>(
+        capacity: number,
+        ttlSeconds: number,
+        clock: Clock = DefaultClockProvider.getClock(),
+    ): ExpiringLruCache<K, V> {
+        if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
+            throw new Error('LRU TTL must be a positive finite number.');
+        }
+
+        return new ExpiringLruCache(LruMap.ofCapacity<K, ExpiringEntry<V>>(capacity), ttlSeconds, clock);
     }
 
     public get(key: K, loader: (key: K) => V): V;
@@ -30,7 +43,7 @@ export class ExpiringLruCache<K, V> implements SyncCacheProvider<K, V> {
         const entry = this.cache.get(key);
 
         if (entry !== undefined) {
-            if (epochMillis() < entry.expiresAt) {
+            if (epochMillis(this.clock) < entry.expiresAt) {
                 return entry.value;
             }
 
@@ -43,7 +56,7 @@ export class ExpiringLruCache<K, V> implements SyncCacheProvider<K, V> {
     public set(key: K, value: V): void {
         this.cache.set(key, {
             value: value,
-            expiresAt: epochMillis() + this.ttlMillis,
+            expiresAt: epochMillis(this.clock) + this.ttlMillis,
         });
     }
 

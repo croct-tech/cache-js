@@ -103,4 +103,61 @@ describe('An ordered tiered cache', () => {
         expect(first.get('key', () => 'miss')).toBe('value');
         await expect(third.get('key', () => 'miss')).resolves.toBe('value');
     });
+
+    it('should leave every tier untouched on a full miss', async () => {
+        const first = new SyncInMemoryCache<string, string>();
+        const last = new InMemoryCache<string>();
+        const cache = new TieredCache({tiers: [first, last]});
+
+        jest.spyOn(first, 'set');
+        jest.spyOn(last, 'set');
+
+        await expect(cache.get('key', () => 'loaded')).resolves.toBe('loaded');
+        expect(first.set).not.toHaveBeenCalled();
+        expect(last.set).not.toHaveBeenCalled();
+    });
+
+    it('should serve a later hit even when promotion fails', async () => {
+        const first = new InMemoryCache<string>();
+        const last = new SyncInMemoryCache<string, string>();
+        const errorHandler = jest.fn();
+        const error = new Error('promotion failed');
+        const cache = new TieredCache({tiers: [first, last], errorHandler: errorHandler});
+
+        last.set('key', 'cached');
+        jest.spyOn(first, 'set').mockRejectedValue(error);
+
+        await expect(cache.get('key', () => 'miss')).resolves.toBe('cached');
+        expect(errorHandler).toHaveBeenCalledWith(error);
+    });
+
+    it('should skip promotion when a tier invokes its loader asynchronously', async () => {
+        const first = new SyncInMemoryCache<string, string>();
+        const last = new InMemoryCache<string>();
+
+        jest.spyOn(first, 'set');
+        jest.spyOn(last, 'get').mockImplementation(async (key, loader) => {
+            await Promise.resolve();
+
+            return loader(key);
+        });
+
+        const cache = new TieredCache({tiers: [first, last]});
+
+        await expect(cache.get('key', () => 'miss')).resolves.toBe('miss');
+        expect(first.set).not.toHaveBeenCalled();
+    });
+
+    it('should skip later writes when the first tier fails', async () => {
+        const first = new InMemoryCache<string>();
+        const last = new InMemoryCache<string>();
+        const error = new Error('failed');
+        const cache = new TieredCache({tiers: [first, last]});
+
+        jest.spyOn(first, 'set').mockRejectedValue(error);
+        jest.spyOn(last, 'set');
+
+        await expect(cache.set('key', 'value')).rejects.toBe(error);
+        expect(last.set).not.toHaveBeenCalled();
+    });
 });

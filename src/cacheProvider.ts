@@ -12,6 +12,7 @@ export interface CacheProvider<K, V> {
 /** Operations are synchronous unless a miss invokes an asynchronous loader. */
 export interface SyncCacheProvider<K, V> extends CacheProvider<K, V> {
     get(key: K, loader: (key: K) => V): V;
+    get(key: K, loader: CacheLoader<K, V>): V | Promise<V>;
     delete(key: K): void;
     set(key: K, value: V): void;
 }

@@ -1,5 +1,7 @@
 import type {Clock} from '@croct/time';
 import {Instant} from '@croct/time';
+import {DefaultClockProvider} from '@croct/time/defaultClockProvider';
+import {TieredCache} from './tieredCache';
 import {saveInBackground} from './saveInBackground';
 import {epochMillis} from './epochMillis';
 import type {CacheLoader, CacheProvider} from './cacheProvider';
@@ -26,7 +28,7 @@ export class NonBlockingStaleWhileRevalidateCache<K, V> implements CacheProvider
 
     private readonly freshPeriodMillis: number;
 
-    private readonly clock?: Clock;
+    private readonly clock: Clock;
 
     private readonly errorHandler: (error: unknown) => void;
 
@@ -37,25 +39,23 @@ export class NonBlockingStaleWhileRevalidateCache<K, V> implements CacheProvider
         this.remoteCacheProvider = config.remoteCacheProvider;
 
         this.freshPeriodMillis = config.freshPeriod * 1000;
-        this.clock = config.clock;
+        this.clock = config.clock ?? DefaultClockProvider.getClock();
         this.errorHandler = config.errorHandler ?? (() => { /* noop */ });
     }
 
     public get(key: K, loader: CacheLoader<K, V>): V | Promise<V> {
         const nowMillis = epochMillis(this.clock);
 
-        const loadAndSaveInBackground = async (): Promise<TimestampedCacheEntry<V>> => {
-            const entry: TimestampedCacheEntry<V> = {
-                value: await loader(key),
-                timestamp: Instant.ofEpochMilli(nowMillis),
-            };
+        const result = this.cacheProvider.get(
+            key,
+            () => mapResult(loader(key), value => {
+                const entry = {value: value, timestamp: Instant.ofEpochMilli(nowMillis)};
 
-            void saveInBackground(this.cacheProvider, key, entry, this.errorHandler);
+                void saveInBackground(this.cacheProvider, key, entry, this.errorHandler);
 
-            return entry;
-        };
-
-        const result = this.cacheProvider.get(key, loadAndSaveInBackground);
+                return entry;
+            }),
+        );
 
         return mapResult(result, entry => {
             if (nowMillis - entry.timestamp.toEpochMillis() > this.freshPeriodMillis) {
@@ -105,7 +105,13 @@ export class NonBlockingStaleWhileRevalidateCache<K, V> implements CacheProvider
             entry = await load();
         }
 
-        if (loaded || this.cacheProvider !== this.remoteCacheProvider) {
+        if (!loaded && this.cacheProvider === this.remoteCacheProvider) {
+            return;
+        }
+
+        if (!loaded && this.remoteCacheProvider !== undefined && this.cacheProvider instanceof TieredCache) {
+            this.cacheProvider.promote(key, entry, this.remoteCacheProvider);
+        } else {
             await this.cacheProvider.set(key, entry);
         }
     }

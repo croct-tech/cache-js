@@ -11,7 +11,7 @@ export class LruCache<V = any, K = string> extends InMemoryCache<V, K> {
         return new LruCache(LruCache.synchronous<K, V>(capacity));
     }
 
-    public static synchronous<K, V>(capacity: number): SyncInMemoryCache<K, V> {
+    public static synchronous<K = string, V = any>(capacity: number): SyncInMemoryCache<K, V> {
         return new SyncInMemoryCache(LruMap.ofCapacity<K, V>(capacity));
     }
 }

@@ -92,6 +92,7 @@ describe('A non-blocking stale-while-revalidate cache', () => {
         nowMillis = 25_000;
         await remote.set('k', {value: 'v2-from-peer', timestamp: Instant.ofEpochMilli(22_000)});
 
+        const write = jest.spyOn(remote, 'set');
         const loader = jest.fn().mockResolvedValue('v3-origin');
 
         expect(cache.get('k', loader)).toBe('v1');
@@ -100,8 +101,12 @@ describe('A non-blocking stale-while-revalidate cache', () => {
             setImmediate(resolve);
         });
 
+        expect(write).not.toHaveBeenCalled();
         expect(loader).not.toHaveBeenCalled();
+
+        nowMillis = 32_000;
         expect(cache.get('k', loader)).toBe('v2-from-peer');
+        expect(loader).not.toHaveBeenCalled();
 
         nowMillis = 32_001;
         expect(cache.get('k', loader)).toBe('v2-from-peer');
@@ -194,5 +199,63 @@ describe('A non-blocking stale-while-revalidate cache', () => {
         });
         await expect(cache.get('k', loader)).resolves.toBe('fresh');
         expect(loader).toHaveBeenCalledTimes(2);
+    });
+
+    it('should propagate initial load failures without saving or reporting a background error', async () => {
+        const backing = new InMemoryCache<TimestampedCacheEntry<string>>();
+        const errorHandler = jest.fn();
+        const cache = new NonBlockingStaleWhileRevalidateCache({
+            cacheProvider: backing,
+            freshPeriod: 10,
+            errorHandler: errorHandler,
+        });
+        const error = new Error('load failed');
+
+        jest.spyOn(backing, 'set');
+
+        await expect(cache.get('key', () => Promise.reject(error))).rejects.toBe(error);
+        expect(backing.set).not.toHaveBeenCalled();
+        expect(errorHandler).not.toHaveBeenCalled();
+    });
+
+    it('should return a synchronous miss directly and preserve the original freshness boundary', () => {
+        const backing = LruCache.synchronous<string, TimestampedCacheEntry<string>>(1);
+        const clock = FixedClock.of(Instant.ofEpochMilli(0), TimeZone.UTC);
+        const now = jest.spyOn(clock, 'getInstant');
+        const cache = new NonBlockingStaleWhileRevalidateCache({
+            cacheProvider: backing,
+            freshPeriod: 10,
+            clock: clock,
+        });
+        const loader = jest.fn().mockReturnValue('loaded');
+
+        expect(cache.get('key', loader)).toBe('loaded');
+        now.mockReturnValue(Instant.ofEpochMilli(10_000));
+        expect(cache.get('key', loader)).toBe('loaded');
+        expect(loader).toHaveBeenCalledTimes(1);
+    });
+
+    it('should skip writes when the same tiered provider already has the refreshed value', async () => {
+        const inner = new InMemoryCache<TimestampedCacheEntry<string>>();
+        const backing = new TieredCache({tiers: [inner]});
+        const now = Instant.ofEpochMilli(20_000);
+        const cache = new NonBlockingStaleWhileRevalidateCache({
+            cacheProvider: backing,
+            remoteCacheProvider: backing,
+            freshPeriod: 10,
+            clock: FixedClock.of(now, TimeZone.UTC),
+        });
+
+        jest.spyOn(inner, 'get')
+            .mockResolvedValueOnce({value: 'old', timestamp: Instant.ofEpochMilli(0)})
+            .mockResolvedValueOnce({value: 'new', timestamp: now});
+        jest.spyOn(inner, 'set');
+
+        await expect(cache.get('key', jest.fn())).resolves.toBe('old');
+        await new Promise(resolve => {
+            setImmediate(resolve);
+        });
+        expect(inner.get).toHaveBeenCalledTimes(2);
+        expect(inner.set).not.toHaveBeenCalled();
     });
 });

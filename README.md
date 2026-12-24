@@ -59,8 +59,8 @@ A provider or loader can return a value directly or a promise. Use `await` when 
 `CacheProvider`. If you previously called `.then()` on its result, wrap the result in
 `Promise.resolve()` first. The existing `InMemoryCache` and `LruCache.ofCapacity` APIs still return promises.
 
-Use `SyncCacheProvider<K, V>` when the caller requires a synchronous loader, read, write and delete.
-The concrete synchronous providers also accept asynchronous loaders. A hit still returns a value
+Use `SyncCacheProvider<K, V>` for synchronous reads, writes and deletes.
+It also accepts asynchronous loaders. A hit still returns a value
 directly, while a miss follows the loader's return type. Wrappers such as `AutoSaveCache`
 return synchronous results when every operation is synchronous. If the save returns a promise,
 `AutoSaveCache.get` waits for it before resolving.
@@ -142,10 +142,14 @@ This library ships with a few `CacheProvider` implementations, including:
   `LruCache<V, K>` and `LruCache<V>` uses string keys.
   Reads and overwrites both refresh recency. Use `LruCache.synchronous<K, V>(capacity)` for synchronous access.
 - [`ExpiringLruCache`](src/expiringLruCache.ts) uses `ExpiringLruCache.ofCapacity<K, V>(capacity, ttlSeconds)`.
-  Each write resets the entry's expiration. Reads only refresh recency.
-- [`WeakMapCache`](src/weakMapCache.ts) caches loaded values by object identity without retaining the key.
+  The TTL must be finite and positive. An optional third argument supplies the clock.
+  Each write resets the entry's expiration. Reads refresh recency and remove expired entries on access.
+- [`WeakMapCache`](src/weakMapCache.ts) automatically saves loaded values by object identity without retaining the key.
+  Avoid using it under `DefaultWhileMissCache`, since that would also save the fallback value.
 - [`TieredCache`](src/tieredCache.ts) reads `tiers` in order and fills missed tiers from later results.
-  Writes wait for the first tier and report background write failures from subsequent tiers to `errorHandler`.
+  A full miss calls the loader without saving. Wrap the provider in `AutoSaveCache` to persist loaded values.
+  A successful first write starts background writes to subsequent tiers. Failures during promotion or
+  background writes go to `errorHandler`.
   Deletes await every tier. With no tiers, reads call the loader and writes and deletes do nothing.
 
 ### Data and key manipulation
@@ -176,6 +180,7 @@ still return the cached value while the loader function is being resolved in the
 - [`NonBlockingStaleWhileRevalidateCache`](src/nonBlockingStaleWhileRevalidateCache.ts) also writes misses
   in the background. Set `freshPeriod` in seconds. Use a `TieredCache` for an in-process LRU backed by a shared provider.
   During refresh, `remoteCacheProvider` can supply a peer's fresh entry with its original timestamp.
+  Pass the same provider instance used in `tiers` so only the preceding tiers receive that entry.
   Both stale-while-revalidate providers run at most one background refresh per key per instance.
 - [`SharedInFlightCache`](src/sharedInFlight.ts): A cache that ensures there is no concurrent get requests for a key to the underlying cache.
 

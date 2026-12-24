@@ -17,16 +17,16 @@ import type {CacheLoader, CacheProvider} from './cacheProvider';
  * With this wrapper, the loaders would only be called once, and the entry
  * would also be saved once, if the cache auto-saves.
  */
-export class SharedInFlightCache<T> implements CacheProvider<string, T> {
-    private readonly inner: CacheProvider<string, T>;
+export class SharedInFlightCache<T, K = string> implements CacheProvider<K, T> {
+    private readonly inner: CacheProvider<K, T>;
 
-    private readonly pending = new Map<string, Promise<T>>();
+    private readonly pending = new Map<K, Promise<T>>();
 
-    public constructor(inner: CacheProvider<string, T>) {
+    public constructor(inner: CacheProvider<K, T>) {
         this.inner = inner;
     }
 
-    public get(key: string, loader: CacheLoader<string, T>): T | Promise<T> {
+    public get(key: K, loader: CacheLoader<K, T>): T | Promise<T> {
         const pending = this.pending.get(key);
 
         if (pending !== undefined) {
@@ -46,11 +46,11 @@ export class SharedInFlightCache<T> implements CacheProvider<string, T> {
         return promise;
     }
 
-    public set(key: string, value: T): void | Promise<void> {
+    public set(key: K, value: T): void | Promise<void> {
         return this.inner.set(key, value);
     }
 
-    public delete(key: string): void | Promise<void> {
+    public delete(key: K): void | Promise<void> {
         return this.inner.delete(key);
     }
 }
